@@ -88,6 +88,8 @@ class FolderPreviewDialog(QDialog):
         self.path_label = QLabel(self)
         self.path_label.setWordWrap(True)
         self.selected_path = ""
+        self.up_button = QPushButton("Up")
+        self.up_button.clicked.connect(self.go_up)
 
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.Open | QDialogButtonBox.Cancel, parent=self
@@ -101,7 +103,10 @@ class FolderPreviewDialog(QDialog):
             QLabel("Browse the folder to verify its contents, then choose it as ROOT.")
         )
         layout.addWidget(self.view)
-        layout.addWidget(self.path_label)
+        path_row = QHBoxLayout()
+        path_row.addWidget(self.path_label, 1)
+        path_row.addWidget(self.up_button)
+        layout.addLayout(path_row)
         layout.addWidget(self.buttons)
 
         initial = start_path if start_path and os.path.isdir(start_path) else os.getcwd()
@@ -112,11 +117,18 @@ class FolderPreviewDialog(QDialog):
         self.selected_path = path
         self.path_label.setText(f"Selected folder: {path}")
         self.view.setRootIndex(self.model.setRootPath(path))
+        parent = os.path.dirname(path)
+        self.up_button.setEnabled(parent != path)
 
     def open_item(self, index):
         path = self.model.filePath(index)
         if os.path.isdir(path):
             self.show_folder(path)
+
+    def go_up(self):
+        parent = os.path.dirname(self.selected_path)
+        if parent and parent != self.selected_path:
+            self.show_folder(parent)
 
     def accept_selection(self):
         if self.selected_path:
