@@ -58,6 +58,7 @@ jobs:
         shell: pwsh
         run: >
           pyinstaller --clean --noconfirm --windowed --name BatchFolderSorter
+          --hidden-import windows_file_dialog
           --add-data "assets\meemoo-logo_lockup-pos-rgb.svg;assets"
           --add-data "icon.png;."
           gui.py

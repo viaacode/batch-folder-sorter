@@ -854,12 +854,16 @@ class MainWindow(QMainWindow):
             self.spinner_label.setText(self.spinner_frames[0])
 
     def browse_root(self):
-        if sys.platform.startswith("win"):
-            dialog = FolderPreviewDialog(self, self.root_path or os.getcwd())
-            path = dialog.selected_path if dialog.exec() == QDialog.Accepted else ""
+        start_path = self.root_path or os.getcwd()
+        if sys.platform == "win32":
+            from windows_file_dialog import select_windows_path
+
+            path = select_windows_path(
+                self, "Select ROOT folder", start_path, QFileDialog.FileMode.Directory
+            )
         else:
             path = QFileDialog.getExistingDirectory(
-                self, "Select ROOT folder", self.root_path or os.getcwd()
+                self, "Select ROOT folder", start_path
             )
         if path:
             self.root_path = path
@@ -867,12 +871,23 @@ class MainWindow(QMainWindow):
             self.set_status("ROOT folder selected.")
 
     def browse_csv(self):
-        path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Select CSV or Excel metadata file",
-            self.csv_path or os.getcwd(),
-            "Metadata files (*.csv *.xlsx);;CSV files (*.csv);;Excel files (*.xlsx)",
-        )
+        start_path = self.csv_path or os.getcwd()
+        if sys.platform == "win32":
+            from windows_file_dialog import select_windows_path
+
+            path = select_windows_path(
+                self,
+                "Select CSV or Excel metadata file",
+                start_path,
+                QFileDialog.FileMode.ExistingFile,
+            )
+        else:
+            path, _ = QFileDialog.getOpenFileName(
+                self,
+                "Select CSV or Excel metadata file",
+                start_path,
+                "Metadata files (*.csv *.xlsx);;CSV files (*.csv);;Excel files (*.xlsx)",
+            )
         if path:
             self.csv_path = path
             self.update_selection_state()
