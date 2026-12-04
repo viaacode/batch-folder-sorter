@@ -25,7 +25,10 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QStyle,
+    QStyleOptionButton,
     QTextEdit,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -36,6 +39,10 @@ from batch_restructure import run_batch, undo_batch
 MODE_OPTIONS = {
     "Standard mode": "standard",
     "Artwork batch mode": "artwork",
+}
+MODE_DISPLAY_NAMES = {
+    "Standard mode": "Standard",
+    "Artwork batch mode": "Special",
 }
 
 
@@ -150,8 +157,16 @@ class RippleButton(QPushButton):
         super().mousePressEvent(event)
 
     def paintEvent(self, event):
-        super().paintEvent(event)
+        draws_picker_label = self.objectName() in {"Picker", "PickerActive"} and bool(self.text())
+        if not draws_picker_label:
+            super().paintEvent(event)
+
         painter = QPainter(self)
+        if draws_picker_label:
+            option = QStyleOptionButton()
+            self.initStyleOption(option)
+            option.text = ""
+            self.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setClipRect(self.rect())
 
@@ -166,9 +181,8 @@ class RippleButton(QPushButton):
                 self._ripple_center, self._ripple_radius, self._ripple_radius
             )
 
-        # macOS can omit QPushButton text when the object name is changed
-        # dynamically. Paint picker labels explicitly so selected paths remain visible.
-        if self.objectName() in {"Picker", "PickerActive"} and self.text():
+        # Paint picker labels once after the object name changes dynamically.
+        if draws_picker_label:
             text_color = (
                 QColor("#145c50")
                 if self.objectName() == "PickerActive"
@@ -303,7 +317,7 @@ class MainWindow(QMainWindow):
 
         self.title_label = QLabel("Batch Folder Sorter")
         self.subtitle_label = QLabel(
-            "meemoo ingest preparation for standard sorting and artwork batch processing"
+            "Prepare Material Artwork (MA) batches for meemoo ingest"
         )
         title_stack.addWidget(self.title_label)
         title_stack.addWidget(self.subtitle_label)
@@ -318,7 +332,7 @@ class MainWindow(QMainWindow):
         heading = QLabel("Batch Setup")
         heading.setObjectName("SectionTitle")
         desc = QLabel(
-            "Choose the ROOT folder, select the CSV metadata file, then pick the workflow."
+            "Choose the ROOT folder, select the CSV or Excel metadata file, then pick the workflow."
         )
         desc.setWordWrap(True)
         desc.setObjectName("Muted")
@@ -326,7 +340,7 @@ class MainWindow(QMainWindow):
         card_layout.addWidget(desc)
 
         card_layout.addLayout(self._build_picker_row("ROOT folder", "root"))
-        card_layout.addLayout(self._build_picker_row("CSV file", "csv"))
+        card_layout.addLayout(self._build_picker_row("CSV / Excel file", "csv"))
 
         mode_title = QLabel("Processing mode")
         mode_title.setObjectName("FieldTitle")
@@ -335,19 +349,31 @@ class MainWindow(QMainWindow):
         mode_row = QHBoxLayout()
         mode_row.setSpacing(8)
         self.standard_mode_button = ModeButton(
-            "Standard mode", lambda: self.select_mode("Standard mode")
+            MODE_DISPLAY_NAMES["Standard mode"],
+            lambda: self.select_mode("Standard mode"),
         )
         self.artwork_mode_button = ModeButton(
-            "Artwork batch mode",
+            MODE_DISPLAY_NAMES["Artwork batch mode"],
             lambda: self.select_mode("Artwork batch mode"),
         )
         mode_row.addWidget(self.standard_mode_button)
+        mode_row.addWidget(self._mode_info_button(
+            "About Standard",
+            "For Material Artwork batches where the filename without its extension "
+            "matches the CSV value exactly.\n\n"
+            "Example: CSV value ITEM_A and file ITEM_A.tif. "
+            "The file goes into ITEM_A/tif/.",
+        ))
         mode_row.addWidget(self.artwork_mode_button)
+        mode_row.addWidget(self._mode_info_button(
+            "About Special",
+            "For Material Artwork batches where the filename adds a sequence number "
+            "after the CSV value.\n\n"
+            "Example: CSV value ITEM_A and files ITEM_A_001_M.tif and ITEM_A_001_B.tif. "
+            "The _M file goes into Masters_16bit. The _B file and numbered files "
+            "without a suffix go into Bewerkt_8bit.",
+        ))
         card_layout.addLayout(mode_row)
-
-        mode_help = QLabel("Artwork mode supports _M, _B")
-        mode_help.setObjectName("Muted")
-        card_layout.addWidget(mode_help)
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
@@ -424,7 +450,7 @@ class MainWindow(QMainWindow):
             self.root_button = button
             self.root_badge = badge
         else:
-            button = RippleButton("Choose CSV file")
+            button = RippleButton("Choose CSV / Excel file")
             button.clicked.connect(self.browse_csv)
             self.csv_button = button
             self.csv_badge = badge
@@ -510,7 +536,8 @@ class MainWindow(QMainWindow):
             }
             QPushButton#Picker {
                 background: #eee7d8;
-                color: #213029;
+                color: #56635d;
+                border-radius: 0;
                 font-size: 12px;
                 font-weight: 600;
                 padding: 10px 14px;
@@ -521,8 +548,9 @@ class MainWindow(QMainWindow):
             }
             QPushButton#PickerActive {
                 background: #d9f4ee;
-                color: #145c50;
+                color: #2f7568;
                 border: 1px solid #8edccd;
+                border-radius: 0;
                 font-size: 12px;
                 font-weight: 600;
                 padding: 10px 14px;
@@ -537,6 +565,27 @@ class MainWindow(QMainWindow):
             }
             QPushButton#Undo:hover {
                 background: #c98528;
+            }
+            QPushButton#Undo:disabled {
+                background: #eee7d8;
+                color: #968f83;
+                border-radius: 14px;
+            }
+            QToolButton#InfoButton {
+                background: #d9f4ee;
+                color: #2f7568;
+                border: 1px solid #8edccd;
+                border-radius: 10px;
+                font-size: 13px;
+                font-weight: 700;
+                padding: 0;
+                min-width: 20px;
+                max-width: 20px;
+                min-height: 20px;
+                max-height: 20px;
+            }
+            QToolButton#InfoButton:hover {
+                background: #c5eee5;
             }
             QPushButton#Danger {
                 background: #b64a2e;
@@ -606,7 +655,7 @@ class MainWindow(QMainWindow):
             self.csv_badge.setText("Selected")
             self.csv_badge.setObjectName("BadgeActive")
         else:
-            self.csv_button.setText("Choose CSV file")
+            self.csv_button.setText("Choose CSV or Excel file")
             self.csv_button.setToolTip("")
             self.csv_button.setObjectName("Picker")
             self.csv_badge.setText("Not selected")
@@ -614,10 +663,10 @@ class MainWindow(QMainWindow):
 
         self._refresh_styles(self.root_button, self.csv_button, self.root_badge, self.csv_badge)
         self.root_button.setStyleSheet(
-            "color: #145c50;" if self.root_path else "color: #213029;"
+            "color: #2f7568;" if self.root_path else "color: #56635d;"
         )
         self.csv_button.setStyleSheet(
-            "color: #145c50;" if self.csv_path else "color: #213029;"
+            "color: #2f7568;" if self.csv_path else "color: #56635d;"
         )
 
     def update_mode_state(self):
@@ -644,7 +693,16 @@ class MainWindow(QMainWindow):
     def select_mode(self, mode_label):
         self.mode_label = mode_label
         self.update_mode_state()
-        self.set_status(f"{mode_label} selected.")
+        self.set_status(f"{MODE_DISPLAY_NAMES[mode_label]} selected.")
+
+    def _mode_info_button(self, title, description):
+        button = QToolButton()
+        button.setObjectName("InfoButton")
+        button.setText("i")
+        button.setAccessibleName(title)
+        button.setToolTip(title)
+        button.clicked.connect(lambda: self.show_message(title, description))
+        return button
 
     def set_status(self, message):
         self.status_label.setText(message)
@@ -668,6 +726,7 @@ class MainWindow(QMainWindow):
             QMessageBox QLabel {
                 color: #213029;
                 font-size: 14px;
+                font-weight: 400;
                 min-width: 320px;
             }
             QMessageBox QPushButton {
@@ -700,7 +759,7 @@ class MainWindow(QMainWindow):
             and bool(self.last_run_result.get("operations"))
         )
         self.undo_button.setEnabled(undo_available)
-        self.undo_button.setObjectName("Undo" if undo_available else "Picker")
+        self.undo_button.setObjectName("Undo")
         self._refresh_styles(self.undo_button)
 
     def set_running_state(self, is_running):
@@ -731,14 +790,14 @@ class MainWindow(QMainWindow):
     def browse_csv(self):
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Select CSV metadata file",
+            "Select CSV or Excel metadata file",
             self.csv_path or os.getcwd(),
-            "CSV files (*.csv)",
+            "Metadata files (*.csv *.xlsx);;CSV files (*.csv);;Excel files (*.xlsx)",
         )
         if path:
             self.csv_path = path
             self.update_selection_state()
-            self.set_status("CSV file selected.")
+            self.set_status("Metadata file selected.")
 
     def toggle_log(self):
         self.log_visible = not self.log_visible
@@ -870,11 +929,12 @@ class MainWindow(QMainWindow):
         self.set_running_state(False)
         self.worker = None
         self.worker_thread = None
-        self.set_status("Oops, something went wrong.")
-        self.append_log(f"Error detail: {message}")
+        detail = str(message).strip() or "Unknown processing error."
+        self.set_status(f"Error: {detail}")
+        self.append_log(f"Processing error: {detail}")
         self.show_message(
-            "Oops",
-            "Oops, something went wrong.",
+            "Processing error",
+            f"Something went wrong while processing the batch:\n\n{detail}",
             QMessageBox.Critical,
         )
 

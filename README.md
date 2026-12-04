@@ -1,6 +1,6 @@
 # Batch Folder Sorter
 
-Batch Folder Sorter is a desktop helper app for preparing ingest folders from CSV metadata.
+Batch Folder Sorter is a desktop helper app for preparing ingest folders from CSV or Excel metadata.
 
 It is intended as a helper tool for working with the meemoo instroom tool workflow.
 
@@ -34,9 +34,9 @@ Please keep in mind:
 The app takes:
 
 - a `ROOT` folder with files
-- a CSV file with a `Mapnaam` column
+- a CSV or Excel `.xlsx` file with a `Mapnaam` column
 
-The app accepts supported meemoo metadata CSV exports. If your metadata is an Excel `.xlsx` file, export the relevant sheet as UTF-8 CSV before selecting it in the app.
+The app accepts supported meemoo metadata exports in either CSV or Excel `.xlsx` format. Excel files are read from their first worksheet.
 
 It then matches files to the identifiers in the CSV and moves them into the correct folders automatically.
 
@@ -64,7 +64,7 @@ ROOT/
       ITEM_001.jpg
 ```
 
-### Artwork Batch Mode
+### Special
 
 Use this for artwork-style batches where the filename contains:
 
@@ -111,7 +111,7 @@ ROOT/
 
 Notes:
 
-- `Artwork batch mode` keeps the original filenames
+- `Special` keeps the original filenames
 - `_M` is treated as master
 - `_B` and files without a suffix go to `Bewerkt_8bit`
 - IE identifiers that contain dashes, such as `2814-001`, are supported when that exact value exists in the CSV
@@ -119,7 +119,7 @@ Notes:
 ## Main Features
 
 - Clean desktop interface
-- Standard mode and artwork batch mode
+- `Standard` and `Special` workflows
 - CSV validation before processing
 - `_EXTRA_FILES` handling for unmatched files
 - `Undo` for the last successful batch
@@ -170,26 +170,26 @@ If Windows SmartScreen appears, continue only if you trust the release source.
 
 1. Open the app.
 2. Choose the `ROOT` folder.
-3. Choose the CSV file.
-4. Select `Standard mode` or `Artwork batch mode`.
+3. Choose the CSV or Excel metadata file.
+4. Select `Standard` or `Special`.
 5. Click `Run Batch`.
 6. Review the result in the `Status` area.
 7. If needed, click `Undo` to restore the last successful batch.
 
-## CSV Requirements
+## Metadata Requirements
 
-The CSV must contain a supported identifier column. `Mapnaam` is the standard column used in the examples below.
+The CSV or Excel file must contain a supported identifier column. `Mapnaam` is the standard column used in the examples below.
 
 Example:
 
-```csv
+```text
 Mapnaam
 OBJ001
 OBJ002
 OBJ003
 ```
 
-If the selected CSV does not match the selected `ROOT` folder, the app will stop and show an error instead of moving everything into `_EXTRA_FILES`.
+If the selected metadata file does not match the selected `ROOT` folder, the app will stop and show an error instead of moving everything into `_EXTRA_FILES`.
 
 ## Hidden macOS Files
 
@@ -205,17 +205,17 @@ For a practical explanation and cleanup example, see this Apple Community discus
 
 ## Screenshots
 
-### Standard mode: base structure by extensions
+### Standard: base structure by extensions
 
-![Standard mode with selected ROOT and CSV](docs/screenshots/standard-selected.png)
+![Standard with selected ROOT and metadata file](docs/screenshots/standard-selected.png)
 
-![Standard mode result](docs/screenshots/standard-result.png)
+![Standard result](docs/screenshots/standard-result.png)
  
-### Artwork batch mode: structure by artwork filenames
+### Special: structure by artwork filenames
 
-![Artwork batch mode with selected ROOT and CSV](docs/screenshots/artwork-selected.png)
+![Special with selected ROOT and metadata file](docs/screenshots/artwork-selected.png)
 
-![Artwork batch mode result](docs/screenshots/artwork-result.png)
+![Special result](docs/screenshots/artwork-result.png)
 
 ## For Developers
 

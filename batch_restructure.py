@@ -3,6 +3,8 @@ import re
 import shutil
 from pathlib import Path
 
+from openpyxl import load_workbook
+
 ALLOWED_EXTS = {
     ".ac3", ".aif", ".dng", ".dv", ".flac", ".jp2", ".jpeg", ".jpg",
     ".m4a", ".m4v", ".mkv", ".mov", ".mp2", ".mp3", ".mp4",
@@ -28,53 +30,80 @@ def _log(logger, message):
         print(message)
 
 
-def parse_csv(csv_path, stop_event=None, logger=None):
+def _build_ie_map(rows, fieldnames, stop_event=None, logger=None):
     valid_ie_map = {}
 
-    with open(csv_path, newline="", encoding="utf-8-sig") as handle:
+    if not fieldnames:
+        raise ValueError("The selected metadata file does not contain any headers.")
+
+    normalized_fields = {
+        str(column).strip(): column for column in fieldnames if column is not None
+    }
+    name_column = next(
+        (
+            normalized_fields[column]
+            for column in ("Mapnaam", "Bestandsnaam zonder extensie")
+            if column in normalized_fields
+        ),
+        None,
+    )
+    if name_column is None:
+        raise ValueError(
+            "The selected metadata file must contain 'Mapnaam' or "
+            "'Bestandsnaam zonder extensie'."
+        )
+
+    _log(logger, f"Using metadata name column: {str(name_column).strip()}")
+    for row in rows:
+        if _is_cancelled(stop_event):
+            _log(logger, "Process cancelled.")
+            return {}
+
+        name = str(row.get(name_column) or "").strip()
+        if not name or name.lower().startswith("unieke"):
+            continue
+
+        valid_ie_map[name.lower()] = name
+
+    _log(logger, f"Valid metadata folders: {len(valid_ie_map)}")
+    return valid_ie_map
+
+
+def parse_csv(csv_path, stop_event=None, logger=None):
+    """Read CSV or XLSX metadata while keeping the existing parser API."""
+    metadata_path = Path(csv_path)
+
+    if metadata_path.suffix.lower() == ".xlsx":
+        workbook = load_workbook(metadata_path, read_only=True, data_only=True)
+        try:
+            worksheet = workbook.active
+            rows = worksheet.iter_rows(values_only=True)
+            fieldnames = next(rows, None)
+            _log(logger, f"XLSX headers: {fieldnames}")
+            row_dicts = (
+                dict(zip(fieldnames or (), row_values)) for row_values in rows
+            )
+            return _build_ie_map(
+                row_dicts,
+                fieldnames,
+                stop_event=stop_event,
+                logger=logger,
+            )
+        finally:
+            workbook.close()
+
+    if metadata_path.suffix.lower() != ".csv":
+        raise ValueError("Please select a CSV or XLSX metadata file.")
+
+    with metadata_path.open(newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         _log(logger, f"CSV headers: {reader.fieldnames}")
-        if not reader.fieldnames:
-            raise ValueError("The selected CSV does not contain any headers.")
-
-        name_column = next(
-            (
-                column
-                for column in (
-                    "Mapnaam",
-                    "Bestandsnaam zonder extensie",
-                )
-                if column in reader.fieldnames
-            ),
-            None,
+        return _build_ie_map(
+            reader,
+            reader.fieldnames,
+            stop_event=stop_event,
+            logger=logger,
         )
-        if name_column is None:
-            raise ValueError(
-                "The selected CSV must contain 'Mapnaam' or "
-                "'Bestandsnaam zonder extensie'."
-            )
-
-        _log(logger, f"Using CSV name column: {name_column}")
-
-        for row in reader:
-            if _is_cancelled(stop_event):
-                _log(logger, "Process cancelled.")
-                return {}
-
-            if not row:
-                continue
-
-            name = (row.get(name_column) or "").strip()
-            if not name:
-                continue
-
-            if name.lower().startswith("unieke"):
-                continue
-
-            valid_ie_map[name.lower()] = name
-
-    _log(logger, f"Valid IE folders: {len(valid_ie_map)}")
-    return valid_ie_map
 
 
 def _record_operation(operations, source_path, target_path):

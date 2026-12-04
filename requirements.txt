@@ -1,3 +1,4 @@
 PySide6
 PyInstaller
 Pillow
+openpyxl
