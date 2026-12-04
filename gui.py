@@ -1,8 +1,10 @@
 import os
 import random
+import sys
 import threading
 
 from PySide6.QtCore import (
+    QDir,
     QObject,
     QPointF,
     Property,
@@ -18,7 +20,11 @@ from PySide6.QtGui import QColor, QIcon, QPainter
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QApplication,
+    QAbstractItemView,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
+    QFileSystemModel,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -29,6 +35,7 @@ from PySide6.QtWidgets import (
     QStyleOptionButton,
     QTextEdit,
     QToolButton,
+    QTreeView,
     QVBoxLayout,
     QWidget,
 )
@@ -58,6 +65,62 @@ def shorten_path(path, fallback):
         return fallback
     name = os.path.basename(path.rstrip(os.sep)) or path
     return name if len(name) <= 28 else f"{name[:25]}..."
+
+
+class FolderPreviewDialog(QDialog):
+    """Windows folder picker that keeps the selected folder's contents visible."""
+
+    def __init__(self, parent=None, start_path=None):
+        super().__init__(parent)
+        self.setWindowTitle("Select ROOT folder")
+        self.resize(760, 500)
+
+        self.model = QFileSystemModel(self)
+        self.model.setFilter(QDir.AllEntries | QDir.NoDotAndDotDot)
+        self.model.setReadOnly(True)
+
+        self.view = QTreeView(self)
+        self.view.setModel(self.model)
+        self.view.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.view.setAlternatingRowColors(True)
+        self.view.doubleClicked.connect(self.open_item)
+
+        self.path_label = QLabel(self)
+        self.path_label.setWordWrap(True)
+        self.selected_path = ""
+
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.Open | QDialogButtonBox.Cancel, parent=self
+        )
+        self.buttons.button(QDialogButtonBox.Open).setText("Choose this folder")
+        self.buttons.accepted.connect(self.accept_selection)
+        self.buttons.rejected.connect(self.reject)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(
+            QLabel("Browse the folder to verify its contents, then choose it as ROOT.")
+        )
+        layout.addWidget(self.view)
+        layout.addWidget(self.path_label)
+        layout.addWidget(self.buttons)
+
+        initial = start_path if start_path and os.path.isdir(start_path) else os.getcwd()
+        self.show_folder(initial)
+
+    def show_folder(self, path):
+        path = os.path.abspath(path)
+        self.selected_path = path
+        self.path_label.setText(f"Selected folder: {path}")
+        self.view.setRootIndex(self.model.setRootPath(path))
+
+    def open_item(self, index):
+        path = self.model.filePath(index)
+        if os.path.isdir(path):
+            self.show_folder(path)
+
+    def accept_selection(self):
+        if self.selected_path:
+            self.accept()
 
 
 class BatchWorker(QObject):
@@ -779,9 +842,13 @@ class MainWindow(QMainWindow):
             self.spinner_label.setText(self.spinner_frames[0])
 
     def browse_root(self):
-        path = QFileDialog.getExistingDirectory(
-            self, "Select ROOT folder", self.root_path or os.getcwd()
-        )
+        if sys.platform.startswith("win"):
+            dialog = FolderPreviewDialog(self, self.root_path or os.getcwd())
+            path = dialog.selected_path if dialog.exec() == QDialog.Accepted else ""
+        else:
+            path = QFileDialog.getExistingDirectory(
+                self, "Select ROOT folder", self.root_path or os.getcwd()
+            )
         if path:
             self.root_path = path
             self.update_selection_state()
