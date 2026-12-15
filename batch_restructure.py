@@ -14,6 +14,8 @@ ALLOWED_EXTS = {
 
 EXTRA_DIR_NAME = "_EXTRA_FILES"
 
+CSV_DELIMITERS = ",;\t"
+
 
 ARTWORK_PATTERN = re.compile(r"^(?P<ie>[^_+\-]+)[_-](?P<sequence>\d+)")
 ARTWORK_SUFFIX_PATTERN = re.compile(r"^[_-](?P<sequence>\d+)(?:$|[+_-].*)")
@@ -30,6 +32,26 @@ def _log(logger, message):
         print(message)
 
 
+def _normalize_header(value):
+    """Normalize header spelling without changing the original row key."""
+    return " ".join(str(value).replace("\ufeff", "").strip().casefold().split())
+
+
+def _detect_csv_delimiter(handle):
+    """Support CSV exports from locales that use semicolons or tabs."""
+    sample = handle.read(64 * 1024)
+    handle.seek(0)
+
+    try:
+        return csv.Sniffer().sniff(sample, delimiters=CSV_DELIMITERS).delimiter
+    except csv.Error:
+        first_line = sample.splitlines()[0] if sample.splitlines() else ""
+        return next(
+            (candidate for candidate in (";", "\t", ",") if candidate in first_line),
+            ",",
+        )
+
+
 def _build_ie_map(rows, fieldnames, stop_event=None, logger=None):
     valid_ie_map = {}
 
@@ -37,12 +59,17 @@ def _build_ie_map(rows, fieldnames, stop_event=None, logger=None):
         raise ValueError("The selected metadata file does not contain any headers.")
 
     normalized_fields = {
-        str(column).strip(): column for column in fieldnames if column is not None
+        _normalize_header(column): column
+        for column in fieldnames
+        if column is not None
     }
     name_column = next(
         (
             normalized_fields[column]
-            for column in ("Mapnaam", "Bestandsnaam zonder extensie")
+            for column in (
+                "mapnaam",
+                "bestandsnaam zonder extensie",
+            )
             if column in normalized_fields
         ),
         None,
@@ -50,7 +77,8 @@ def _build_ie_map(rows, fieldnames, stop_event=None, logger=None):
     if name_column is None:
         raise ValueError(
             "The selected metadata file must contain 'Mapnaam' or "
-            "'Bestandsnaam zonder extensie'."
+            "'Bestandsnaam zonder extensie'. Found headers: "
+            + ", ".join(str(column).strip() for column in fieldnames if column)
         )
 
     _log(logger, f"Using metadata name column: {str(name_column).strip()}")
@@ -96,7 +124,9 @@ def parse_csv(csv_path, stop_event=None, logger=None):
         raise ValueError("Please select a CSV or XLSX metadata file.")
 
     with metadata_path.open(newline="", encoding="utf-8-sig") as handle:
-        reader = csv.DictReader(handle)
+        delimiter = _detect_csv_delimiter(handle)
+        reader = csv.DictReader(handle, delimiter=delimiter)
+        _log(logger, f"CSV delimiter: {repr(delimiter)}")
         _log(logger, f"CSV headers: {reader.fieldnames}")
         return _build_ie_map(
             reader,
